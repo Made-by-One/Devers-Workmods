@@ -192,5 +192,8 @@
   "job_close": "关闭",
   "job_history": "历史记录",
   "job_retry": "重试失败的更新",
-  "job_retry_confirm": "是否重试失败的更新？"
+  "job_retry_confirm": "是否重试失败的更新？",
+  "mod_recover": "恢复",
+  "mod_recover_none": "没有可从备份恢复的缺失模组。",
+  "mod_recover_pick": "选择要恢复的备份"
 }
