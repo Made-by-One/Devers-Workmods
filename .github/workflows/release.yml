@@ -216,9 +216,14 @@ jobs:
             Public beta of Workmods.
 
             **Highlights**
-            - The editor preserves saved icons and banners when you save again, change image formats, or move a mod to another game profile.
-            - The updater finds published betas and orders versions with letter suffixes correctly.
-            - The Unity SDK clears cached AssetBundle handles and assembly references when the mod folder or game filter changes.
+            - Batch mod updates with checksum verification and rollback.
+            - Offline catalog cache, favorites and local ZIP import.
+            - Operation history, cancellation between jobs and retry of failed updates.
+            - Backup recovery controls and six-language localization.
+
+            **Beta limitations**
+            - Catalog installs still use a separate worker; recovery is user initiated.
+            - See CHANGELOG for remaining limitations.
 
             **Downloads**
             - Windows x64: `Workmods-windows-x86_64.zip`
