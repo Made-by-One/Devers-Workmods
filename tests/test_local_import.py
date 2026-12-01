@@ -14,7 +14,9 @@ def package(tmp_path, *, game="game", extra=None, prefix=""):
             {"id": "example", "game_id": game, "version": "1.0"}))
         archive.writestr(prefix + "asset.txt", "hello")
         if extra:
-            archive.writestr(extra, "bad")
+            entry = zipfile.ZipInfo("placeholder")
+            entry.filename = extra
+            archive.writestr(entry, "bad")
     return path
 
 
