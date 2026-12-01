@@ -97,3 +97,21 @@ def rollback_mod(root, mod_id):
             current.rename(target)
             raise
     return target
+
+
+def recover_missing_mod(root, mod_id):
+    """Restore a missing active directory only from an unambiguous backup.
+
+    Call only when no other process is modifying this installation root.
+    Existing active directories and recovery workspaces are never deleted.
+    """
+    target, backup = _paths(root, mod_id)
+    if target.exists():
+        return False
+    if not backup.is_dir():
+        return False
+    meta = read_mod_meta(backup)
+    if meta.get("id") != mod_id:
+        raise StorageError("Backup identity does not match missing mod")
+    backup.rename(target)
+    return True
