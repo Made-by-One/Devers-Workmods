@@ -192,5 +192,8 @@
   "job_close": "Fermer",
   "job_history": "HISTORIQUE",
   "job_retry": "Réessayer les mises à jour",
-  "job_retry_confirm": "Réessayer les mises à jour échouées ?"
+  "job_retry_confirm": "Réessayer les mises à jour échouées ?",
+  "mod_recover": "RESTAURER",
+  "mod_recover_none": "Aucun mod manquant avec sauvegarde.",
+  "mod_recover_pick": "Choisir la sauvegarde à restaurer"
 }
