@@ -29,6 +29,7 @@ from workmods.models import InstalledMod
 from workmods.mod_updates import find_updates
 from workmods.local_import import import_zip
 from workmods.job_queue import JobQueue
+from workmods.job_history import JobHistory
 from workmods.mod_transactions import update_mod, rollback_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
@@ -111,6 +112,9 @@ class InstalledTab(QWidget):
         btn_import_zip = QPushButton(self.loc.t("import_zip", "IMPORT ZIP"))
         btn_import_zip.clicked.connect(self._import_zip)
         top.addWidget(btn_import_zip)
+        btn_history = QPushButton(self.loc.t("job_history", "HISTORY"))
+        btn_history.clicked.connect(self._show_job_history)
+        top.addWidget(btn_history)
         layout.addLayout(top)
 
         profile_row = QHBoxLayout()
@@ -402,7 +406,26 @@ class InstalledTab(QWidget):
         self._run_mod_jobs([(Path(path).name, import_zip,
                              (path, self.config.install_dir_for(game_id), game_id))])
 
+    def _show_job_history(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.loc.t("job_history", "HISTORY"))
+        layout = QVBoxLayout(dialog)
+        entries = QListWidget()
+        for row in reversed(JobHistory(CONFIG_DIR / "job-history.json").load()):
+            status = self.loc.t("job_" + row["status"], row["status"].capitalize())
+            entries.addItem(f'{row["time"]} — {row["name"]} — {status}')
+        layout.addWidget(entries)
+        close = QPushButton(self.loc.t("job_close", "Close"))
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.resize(640, 420)
+        dialog.exec()
+
     def _run_mod_jobs(self, jobs):
+        while jobs:
+            jobs = self._run_job_batch(jobs)
+
+    def _run_job_batch(self, jobs):
         dialog = QDialog(self)
         dialog.setWindowTitle(self.loc.t("mod_updates", "UPDATES"))
         dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
@@ -438,8 +461,20 @@ class InstalledTab(QWidget):
         worker.wait()
         self.scan()
         self.mods_changed.emit("")
+        try:
+            JobHistory(CONFIG_DIR / "job-history.json").append(worker.queue.results)
+        except OSError as exc:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), str(exc))
         if worker.errors:
             QMessageBox.warning(self, self.loc.t("error", "Error"), "\n".join(worker.errors))
+        retry = [job for job, result in zip(jobs, worker.queue.results)
+                 if result.status == "failed" and job[1] is update_mod]
+        if retry and QMessageBox.question(
+            self, self.loc.t("job_retry", "Retry failed updates"),
+            self.loc.t("job_retry_confirm", "Retry failed updates?")
+        ) == QMessageBox.StandardButton.Yes:
+            return retry
+        return []
 
     def _update_all(self):
         registry = self.store.registry
