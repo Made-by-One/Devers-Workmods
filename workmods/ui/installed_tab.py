@@ -30,7 +30,7 @@ from workmods.mod_updates import find_updates
 from workmods.local_import import import_zip
 from workmods.job_queue import JobQueue
 from workmods.job_history import JobHistory
-from workmods.mod_transactions import update_mod, rollback_mod
+from workmods.mod_transactions import update_mod, rollback_mod, recover_missing_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
 from workmods.registry import ALL_GAMES
@@ -115,6 +115,9 @@ class InstalledTab(QWidget):
         btn_history = QPushButton(self.loc.t("job_history", "HISTORY"))
         btn_history.clicked.connect(self._show_job_history)
         top.addWidget(btn_history)
+        btn_recover = QPushButton(self.loc.t("mod_recover", "RECOVER"))
+        btn_recover.clicked.connect(self._recover_backup)
+        top.addWidget(btn_recover)
         layout.addLayout(top)
 
         profile_row = QHBoxLayout()
@@ -405,6 +408,31 @@ class InstalledTab(QWidget):
             return
         self._run_mod_jobs([(Path(path).name, import_zip,
                              (path, self.config.install_dir_for(game_id), game_id))])
+
+    def _recover_backup(self):
+        game_id = self._profile_game_id()
+        root = Path(self.config.install_dir_for(game_id))
+        candidates = []
+        for parent in (root, disabled_root(root)):
+            if not parent.is_dir():
+                continue
+            for backup in parent.glob(".*.previous"):
+                mod_id = backup.name[1:-len(".previous")]
+                if (backup.is_dir() and not backup.is_symlink()
+                        and not (root / mod_id).exists()
+                        and not (disabled_root(root) / mod_id).exists()):
+                    candidates.append((parent, mod_id))
+        if not candidates:
+            QMessageBox.information(self, self.loc.t("mod_recover", "RECOVER"),
+                                    self.loc.t("mod_recover_none", "No missing mods with backups."))
+            return
+        labels = [f"{mod_id} — {parent}" for parent, mod_id in candidates]
+        choice, ok = QInputDialog.getItem(self, self.loc.t("mod_recover", "RECOVER"),
+                                         self.loc.t("mod_recover_pick", "Select backup to restore"),
+                                         labels, 0, False)
+        if ok:
+            parent, mod_id = candidates[labels.index(choice)]
+            self._run_mod_jobs([(mod_id, recover_missing_mod, (parent, mod_id))])
 
     def _show_job_history(self):
         dialog = QDialog(self)
