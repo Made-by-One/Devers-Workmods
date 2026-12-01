@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from workmods.config import WorkmodsConfig, default_mods_dir
 from workmods.models import DEFAULT_GAME_ID, Game
 
@@ -29,7 +31,7 @@ def test_game_profiles_get_their_own_install_dirs():
 
 def test_missing_profile_falls_back_to_default_layout():
     config = WorkmodsConfig()
-    assert config.install_dir_for("brand-new").as_posix() == default_mods_dir("brand-new")
+    assert config.install_dir_for("brand-new") == Path(default_mods_dir("brand-new"))
 
 
 def test_ensure_game_creates_profile():
