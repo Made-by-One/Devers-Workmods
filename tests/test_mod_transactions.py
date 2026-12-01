@@ -105,3 +105,18 @@ def test_wrong_installed_identity(package):
     with pytest.raises(StorageError, match="changed"):
         tx.update_mod(root, mod, "1.0")
     assert (target / "asset.txt").read_text() == "old"
+
+
+def test_recover_missing_mod(package):
+    root, target, mod = package
+    target.rename(root / ".example.previous")
+    assert tx.recover_missing_mod(root, mod.id)
+    assert (target / "asset.txt").read_text() == "old"
+    assert not tx.recover_missing_mod(root, mod.id)
+
+
+def test_recovery_never_replaces_active_mod(package):
+    root, target, mod = package
+    tx.update_mod(root, mod, "1.0")
+    assert not tx.recover_missing_mod(root, mod.id)
+    assert (target / "asset.txt").read_text() == "new"
