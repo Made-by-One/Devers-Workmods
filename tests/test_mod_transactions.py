@@ -61,7 +61,7 @@ def test_failed_replacement_restores_original(package, monkeypatch):
     rename = Path.rename
 
     def fail_staged(self, destination):
-        if self.name == mod.id and self.parent.name.startswith(".workmods-update-"):
+        if self.name == mod.id and self.parent.name == "staging":
             raise OSError("simulated rename failure")
         return rename(self, destination)
 
@@ -88,3 +88,20 @@ def test_failed_rollback_restoration_keeps_recovery_copy(package, monkeypatch):
     copies = list(root.glob(".workmods-rollback-*/current/asset.txt"))
     assert len(copies) == 1
     assert copies[0].read_text() == "new"
+
+
+def test_wrong_backup_identity(package):
+    root, target, mod = package
+    tx.update_mod(root, mod, "1.0")
+    write_mod_meta(root / ".example.previous", {"id": "other", "game_id": "game"})
+    with pytest.raises(StorageError, match="identity"):
+        tx.rollback_mod(root, mod.id)
+    assert (target / "asset.txt").read_text() == "new"
+
+
+def test_wrong_installed_identity(package):
+    root, target, mod = package
+    write_mod_meta(target, {"id": "other", "game_id": "game", "version": "1.0"})
+    with pytest.raises(StorageError, match="changed"):
+        tx.update_mod(root, mod, "1.0")
+    assert (target / "asset.txt").read_text() == "old"
