@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -25,6 +26,11 @@ from PyQt6.QtWidgets import (
 from workmods.config import CONFIG_DIR, WorkmodsConfig
 from workmods.i18n import Localization
 from workmods.models import InstalledMod
+from workmods.mod_updates import find_updates
+from workmods.local_import import import_zip
+from workmods.job_queue import JobQueue
+from workmods.job_history import JobHistory
+from workmods.mod_transactions import update_mod, rollback_mod, recover_missing_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
 from workmods.registry import ALL_GAMES
@@ -41,6 +47,19 @@ from workmods.ui.common import populate_game_filter, selected_game_id
 from workmods.ui.theme import load_icon
 from workmods.ui.widgets import CoverLabel, ModRow, initial_pixmap
 from workmods.utils import open_folder
+
+
+class ModJobs(QThread):
+    progress = pyqtSignal(int, object)
+
+    def __init__(self, jobs):
+        super().__init__()
+        self.queue = JobQueue(jobs)
+        self.errors = []
+
+    def run(self):
+        results = self.queue.run(lambda index, result: self.progress.emit(index, result))
+        self.errors = [f"{r.name}: {r.error}" for r in results if r.status == "failed"]
 
 
 class InstalledTab(QWidget):
@@ -87,6 +106,18 @@ class InstalledTab(QWidget):
         top.addStretch()
         top.addWidget(self.game_filter)
         top.addWidget(btn_refresh)
+        btn_updates = QPushButton(self.loc.t("mod_updates", "UPDATES"))
+        btn_updates.clicked.connect(self._update_all)
+        top.addWidget(btn_updates)
+        btn_import_zip = QPushButton(self.loc.t("import_zip", "IMPORT ZIP"))
+        btn_import_zip.clicked.connect(self._import_zip)
+        top.addWidget(btn_import_zip)
+        btn_history = QPushButton(self.loc.t("job_history", "HISTORY"))
+        btn_history.clicked.connect(self._show_job_history)
+        top.addWidget(btn_history)
+        btn_recover = QPushButton(self.loc.t("mod_recover", "RECOVER"))
+        btn_recover.clicked.connect(self._recover_backup)
+        top.addWidget(btn_recover)
         layout.addLayout(top)
 
         profile_row = QHBoxLayout()
@@ -215,6 +246,9 @@ class InstalledTab(QWidget):
         actions.addWidget(self.btn_open)
         actions.addWidget(self.btn_toggle)
         actions.addWidget(self.btn_delete)
+        btn_rollback = QPushButton(self.loc.t("mod_rollback", "ROLLBACK"))
+        btn_rollback.clicked.connect(self._rollback_selected)
+        actions.addWidget(btn_rollback)
         actions.addStretch()
         detail_layout.addLayout(actions)
 
@@ -358,6 +392,153 @@ class InstalledTab(QWidget):
             else self.loc.t("enable_mod", "ENABLE")
         )
         self.btn_delete.setEnabled(True)
+
+    def _import_zip(self):
+        game_id = self._profile_game_id()
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.loc.t("import_zip", "IMPORT ZIP"), "", "ZIP (*.zip)"
+        )
+        if not path:
+            return
+        if QMessageBox.question(
+            self, self.loc.t("import_zip", "IMPORT ZIP"),
+            self.loc.t("import_zip_confirm", "Install this local package? Only import mods you trust.")
+            + "\n" + game_id
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self._run_mod_jobs([(Path(path).name, import_zip,
+                             (path, self.config.install_dir_for(game_id), game_id))])
+
+    def _recover_backup(self):
+        game_id = self._profile_game_id()
+        root = Path(self.config.install_dir_for(game_id))
+        candidates = []
+        for parent in (root, disabled_root(root)):
+            if not parent.is_dir():
+                continue
+            for backup in parent.glob(".*.previous"):
+                mod_id = backup.name[1:-len(".previous")]
+                if (backup.is_dir() and not backup.is_symlink()
+                        and not (root / mod_id).exists()
+                        and not (disabled_root(root) / mod_id).exists()):
+                    candidates.append((parent, mod_id))
+        if not candidates:
+            QMessageBox.information(self, self.loc.t("mod_recover", "RECOVER"),
+                                    self.loc.t("mod_recover_none", "No missing mods with backups."))
+            return
+        labels = [f"{mod_id} — {parent}" for parent, mod_id in candidates]
+        choice, ok = QInputDialog.getItem(self, self.loc.t("mod_recover", "RECOVER"),
+                                         self.loc.t("mod_recover_pick", "Select backup to restore"),
+                                         labels, 0, False)
+        if ok:
+            parent, mod_id = candidates[labels.index(choice)]
+            self._run_mod_jobs([(mod_id, recover_missing_mod, (parent, mod_id))])
+
+    def _show_job_history(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.loc.t("job_history", "HISTORY"))
+        layout = QVBoxLayout(dialog)
+        entries = QListWidget()
+        for row in reversed(JobHistory(CONFIG_DIR / "job-history.json").load()):
+            status = self.loc.t("job_" + row["status"], row["status"].capitalize())
+            entries.addItem(f'{row["time"]} — {row["name"]} — {status}')
+        layout.addWidget(entries)
+        close = QPushButton(self.loc.t("job_close", "Close"))
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.resize(640, 420)
+        dialog.exec()
+
+    def _run_mod_jobs(self, jobs):
+        while jobs:
+            jobs = self._run_job_batch(jobs)
+
+    def _run_job_batch(self, jobs):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.loc.t("mod_updates", "UPDATES"))
+        dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        layout = QVBoxLayout(dialog)
+        label = QLabel(self.loc.t("mod_working", "Working…"))
+        layout.addWidget(label)
+        worker = ModJobs(jobs)
+        entries = QListWidget()
+        for name, _, _ in jobs:
+            entries.addItem(f"{name} — " + self.loc.t("job_pending", "Pending"))
+        layout.addWidget(entries)
+        cancel = QPushButton(self.loc.t("job_cancel_remaining", "Cancel remaining"))
+        layout.addWidget(cancel)
+        def request_cancel():
+            worker.queue.cancel()
+            cancel.setEnabled(False)
+        cancel.clicked.connect(request_cancel)
+        def show_progress(index, result):
+            status = self.loc.t("job_" + result.status, result.status.capitalize())
+            entries.item(index).setText(f"{result.name} — {status}")
+            label.setText(f"{index + 1}/{len(jobs)}")
+        worker.progress.connect(show_progress)
+        def finish():
+            cancel.setEnabled(False)
+            done = QPushButton(self.loc.t("job_close", "Close"))
+            done.clicked.connect(dialog.accept)
+            layout.addWidget(done)
+        worker.finished.connect(finish)
+        # Escape must not close the modal while disk operations are running.
+        dialog.reject = lambda: None
+        worker.start()
+        dialog.exec()
+        worker.wait()
+        self.scan()
+        self.mods_changed.emit("")
+        try:
+            JobHistory(CONFIG_DIR / "job-history.json").append(worker.queue.results)
+        except OSError as exc:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), str(exc))
+        if worker.errors:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), "\n".join(worker.errors))
+        retry = [job for job, result in zip(jobs, worker.queue.results)
+                 if result.status == "failed" and job[1] is update_mod]
+        if retry and QMessageBox.question(
+            self, self.loc.t("job_retry", "Retry failed updates"),
+            self.loc.t("job_retry_confirm", "Retry failed updates?")
+        ) == QMessageBox.StandardButton.Yes:
+            return retry
+        return []
+
+    def _update_all(self):
+        registry = self.store.registry
+        if registry is None:
+            QMessageBox.information(self, self.loc.t("mod_updates", "UPDATES"),
+                                    self.loc.t("mod_registry_missing", "Load the catalog first."))
+            return
+        rows = list(self._rows.values())
+        updates = find_updates((mod for mod, _ in rows), registry)
+        jobs = []
+        labels = []
+        for update in updates:
+            local, remote = update.installed, update.available
+            root = next(root for mod, root in rows if mod is local)
+            if Path(local.path) != root / local.mod_id or not remote.sha256:
+                continue
+            jobs.append((local.display_name, update_mod, (root, remote, local.version)))
+            labels.append(f"{local.display_name}: {local.version} → {remote.version}")
+        if not jobs:
+            QMessageBox.information(self, self.loc.t("mod_updates", "UPDATES"),
+                                    self.loc.t("mod_no_updates", "No verified updates available."))
+            return
+        if QMessageBox.question(self, self.loc.t("mod_update_all", "Update all"),
+                                "\n".join(labels)) == QMessageBox.StandardButton.Yes:
+            self._run_mod_jobs(jobs)
+
+    def _rollback_selected(self):
+        selected = self._selected()
+        if selected is None:
+            return
+        mod, root = selected
+        if Path(mod.path) != root / mod.mod_id:
+            return
+        if QMessageBox.question(self, self.loc.t("mod_rollback", "ROLLBACK"),
+                                mod.display_name) == QMessageBox.StandardButton.Yes:
+            self._run_mod_jobs([(mod.display_name, rollback_mod, (root, mod.mod_id))])
 
     def _profile_game_id(self) -> str:
         game_id = selected_game_id(self.game_filter)
