@@ -22,6 +22,8 @@ from PyQt6.QtWidgets import (
 
 from workmods.config import CONFIG_DIR, WorkmodsConfig
 from workmods.favorites import Favorites
+from workmods.job_history import JobHistory
+from workmods.job_queue import JobResult
 from workmods.i18n import Localization
 from workmods.models import Mod
 from workmods.net import RegistryStore
@@ -426,7 +428,7 @@ class CatalogTab(QWidget):
 
         worker.progress.connect(dialog.set_status)
         worker.succeeded.connect(lambda path: self._on_installed(mod, path, dialog))
-        worker.failed.connect(lambda error: self._on_install_failed(error, dialog))
+        worker.failed.connect(lambda error: self._on_install_failed(error, dialog, mod))
         worker.finished.connect(lambda: self._release_worker(worker))
 
         self.install_started.emit(mod.id)
@@ -440,7 +442,14 @@ class CatalogTab(QWidget):
             self._worker = None
         worker.deleteLater()
 
+    def _record_install(self, mod, status):
+        try:
+            JobHistory(CONFIG_DIR / "job-history.json").append([JobResult(mod.display_name if hasattr(mod, 'display_name') else mod.name, status)])
+        except OSError as exc:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), str(exc))
+
     def _on_installed(self, mod: Mod, path: str, dialog: UploadDialog) -> None:
+        self._record_install(mod, "completed")
         dialog.set_status(self.loc.t("installed_status", "Installed."), 100)
         dialog.accept()
         self.install_finished.emit(mod.id)
@@ -452,7 +461,8 @@ class CatalogTab(QWidget):
             f"{mod.name} {mod.version_label} → {path}",
         )
 
-    def _on_install_failed(self, error: str, dialog: UploadDialog) -> None:
+    def _on_install_failed(self, error: str, dialog: UploadDialog, mod: Mod) -> None:
+        self._record_install(mod, "failed")
         dialog.accept()
         self.install_finished.emit("")
         QMessageBox.critical(self, self.loc.t("error", "Error"), error)
