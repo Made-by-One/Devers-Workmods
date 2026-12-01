@@ -3,7 +3,7 @@
 All notable changes to Workmods. The format follows Keep a Changelog and the
 project uses legacy letter suffixes for the early beta releases.
 
-## [Unreleased] — v1.4 development
+## [1.4b] — Public beta (pending publication)
 
 ### Added
 
@@ -21,7 +21,7 @@ project uses legacy letter suffixes for the early beta releases.
 - Catalog installation still uses its existing separate worker.
 - Offline browsing does not provide offline package installation.
 - Automatic crash recovery, concurrent filesystem operations and cross-platform GUI verification remain pending.
-- This is not a published release.
+- Public beta; not a stable release.
 
 ## [1.3b] — 2026-11-23
 
