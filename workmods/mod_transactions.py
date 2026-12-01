@@ -1,11 +1,26 @@
 """Transactional mod replacement with one retained previous version."""
 from pathlib import Path
 import tempfile
+import shutil
+from contextlib import contextmanager
 
 from workmods.storage import (
     StorageError, download_file, install_package, read_mod_meta, sha256_file,
 )
 from workmods.updater import is_newer
+
+
+@contextmanager
+def _workspace(root, prefix):
+    """Retain recovery files if any operation or restoration fails."""
+    path = Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+    try:
+        yield path
+    except BaseException:
+        # Never delete a workspace that may hold the only surviving version.
+        raise
+    else:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _paths(root, mod_id):
@@ -30,7 +45,7 @@ def update_mod(root, mod, expected_version):
         raise StorageError("Installed mod changed; refresh the list")
     if not mod.sha256:
         raise StorageError("Updates require a registry SHA-256 checksum")
-    with tempfile.TemporaryDirectory(prefix=".workmods-update-", dir=target.parent) as tmp:
+    with _workspace(target.parent, ".workmods-update-") as tmp:
         tmp = Path(tmp)
         archive = tmp / "package.zip"
         download_file(mod.download_url, archive)
@@ -60,7 +75,7 @@ def rollback_mod(root, mod_id):
     if not target.is_dir() or not backup.is_dir():
         raise StorageError("No previous version available")
     # Keep both versions, allowing the rollback to be reversed.
-    with tempfile.TemporaryDirectory(prefix=".workmods-rollback-", dir=target.parent) as tmp:
+    with _workspace(target.parent, ".workmods-rollback-") as tmp:
         current = Path(tmp) / "current"
         target.rename(current)
         try:
