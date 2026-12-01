@@ -24,9 +24,9 @@ def import_zip(archive_path, root, game_id):
                 raise StorageError("Archive exceeds import limits")
             seen = set()
             for member in members:
-                name = member.filename
+                name = member.orig_filename
                 path = PurePosixPath(name)
-                if (not path.parts or path.is_absolute() or "\\" in name
+                if (not path.parts or path.is_absolute() or "\\" in name or "\x00" in name
                         or any(p in (".", "..") or ":" in p or p.endswith((" ", "."))
                                for p in path.parts)
                         or stat.S_ISLNK(member.external_attr >> 16)):
