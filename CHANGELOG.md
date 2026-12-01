@@ -3,6 +3,26 @@
 All notable changes to Workmods. The format follows Keep a Changelog and the
 project uses legacy letter suffixes for the early beta releases.
 
+## [1.4b] — Public beta (pending publication)
+
+### Added
+
+- Discover newer mod versions and batch-update installed mods with SHA-256 verification.
+- Retain one previous version for rollback; retain recovery workspaces on transaction errors.
+- Persistent per-registry catalog cache and offline catalog indicator.
+- Local favorites and favorites-only catalog filter.
+- Local ZIP import with manifest, game identity, archive path and size checks.
+- Sequential operation queue with per-job status, cancellation between jobs and retry of failed updates.
+- Local operation history, including catalog installations.
+- Translations for new controls in all six supported languages.
+
+### Known limitations
+
+- Catalog installation still uses its existing separate worker.
+- Offline browsing does not provide offline package installation.
+- Automatic crash recovery, concurrent filesystem operations and cross-platform GUI verification remain pending.
+- Public beta; not a stable release.
+
 ## [1.3b] — 2026-11-23
 
 ### Fixed
