@@ -27,6 +27,7 @@ from workmods.config import CONFIG_DIR, WorkmodsConfig
 from workmods.i18n import Localization
 from workmods.models import InstalledMod
 from workmods.mod_updates import find_updates
+from workmods.local_import import import_zip
 from workmods.mod_transactions import update_mod, rollback_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
@@ -110,6 +111,9 @@ class InstalledTab(QWidget):
         btn_updates = QPushButton(self.loc.t("mod_updates", "UPDATES"))
         btn_updates.clicked.connect(self._update_all)
         top.addWidget(btn_updates)
+        btn_import_zip = QPushButton(self.loc.t("import_zip", "IMPORT ZIP"))
+        btn_import_zip.clicked.connect(self._import_zip)
+        top.addWidget(btn_import_zip)
         layout.addLayout(top)
 
         profile_row = QHBoxLayout()
@@ -384,6 +388,22 @@ class InstalledTab(QWidget):
             else self.loc.t("enable_mod", "ENABLE")
         )
         self.btn_delete.setEnabled(True)
+
+    def _import_zip(self):
+        game_id = self._profile_game_id()
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.loc.t("import_zip", "IMPORT ZIP"), "", "ZIP (*.zip)"
+        )
+        if not path:
+            return
+        if QMessageBox.question(
+            self, self.loc.t("import_zip", "IMPORT ZIP"),
+            self.loc.t("import_zip_confirm", "Install this local package? Only import mods you trust.")
+            + "\n" + game_id
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self._run_mod_jobs([(Path(path).name, import_zip,
+                             (path, self.config.install_dir_for(game_id), game_id))])
 
     def _run_mod_jobs(self, jobs):
         dialog = QDialog(self)
