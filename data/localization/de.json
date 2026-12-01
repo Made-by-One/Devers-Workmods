@@ -192,5 +192,8 @@
   "job_close": "Schließen",
   "job_history": "VERLAUF",
   "job_retry": "Fehlgeschlagene Updates wiederholen",
-  "job_retry_confirm": "Fehlgeschlagene Updates wiederholen?"
+  "job_retry_confirm": "Fehlgeschlagene Updates wiederholen?",
+  "mod_recover": "WIEDERHERSTELLEN",
+  "mod_recover_none": "Keine fehlenden Mods mit Sicherung.",
+  "mod_recover_pick": "Sicherung zur Wiederherstellung auswählen"
 }
