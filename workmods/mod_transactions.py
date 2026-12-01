@@ -39,7 +39,8 @@ def update_mod(root, mod, expected_version):
     if not target.is_dir():
         raise StorageError("Installed mod is missing")
     meta = read_mod_meta(target)
-    if (meta.get("version") != expected_version
+    if (meta.get("id") != mod.id
+            or meta.get("version") != expected_version
             or meta.get("game_id", "default") != mod.game_id
             or not is_newer(mod.version, expected_version)):
         raise StorageError("Installed mod changed; refresh the list")
@@ -48,10 +49,12 @@ def update_mod(root, mod, expected_version):
     with _workspace(target.parent, ".workmods-update-") as tmp:
         tmp = Path(tmp)
         archive = tmp / "package.zip"
+        staging_root = tmp / "staging"
+        staging_root.mkdir()
         download_file(mod.download_url, archive)
         if sha256_file(archive).lower() != mod.sha256.lower():
             raise StorageError("Checksum mismatch")
-        staged = install_package(archive, tmp, mod.id, mod.to_dict())
+        staged = install_package(archive, staging_root, mod.id, mod.to_dict())
         # Keep the older backup until replacement succeeds.
         older = tmp / "older"
         if backup.exists():
@@ -74,6 +77,11 @@ def rollback_mod(root, mod_id):
     target, backup = _paths(root, mod_id)
     if not target.is_dir() or not backup.is_dir():
         raise StorageError("No previous version available")
+    current_meta = read_mod_meta(target)
+    previous_meta = read_mod_meta(backup)
+    if (current_meta.get("id") != mod_id or previous_meta.get("id") != mod_id
+            or current_meta.get("game_id") != previous_meta.get("game_id")):
+        raise StorageError("Backup identity does not match installed mod")
     # Keep both versions, allowing the rollback to be reversed.
     with _workspace(target.parent, ".workmods-rollback-") as tmp:
         current = Path(tmp) / "current"
