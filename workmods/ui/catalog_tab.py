@@ -249,7 +249,9 @@ class CatalogTab(QWidget):
             if mod.id == current_id:
                 self.list.setCurrentItem(item)
         self.list.blockSignals(False)
-        self.count_label.setText(f"{len(mods)} {self.loc.t('found', 'FOUND')}")
+        self.count_label.setText(f"{len(mods)} {self.loc.t('found', 'FOUND')}" +
+                                 (" · " + self.loc.t('registry_cached', 'CACHED / OFFLINE')
+                                  if self.store.stale else ""))
 
         if not mods:
             self._show_empty()
