@@ -192,5 +192,8 @@
   "job_close": "Close",
   "job_history": "HISTORY",
   "job_retry": "Retry failed updates",
-  "job_retry_confirm": "Retry failed updates?"
+  "job_retry_confirm": "Retry failed updates?",
+  "mod_recover": "RECOVER",
+  "mod_recover_none": "No missing mods with backups.",
+  "mod_recover_pick": "Select backup to restore"
 }
