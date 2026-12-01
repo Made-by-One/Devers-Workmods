@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -25,6 +26,8 @@ from PyQt6.QtWidgets import (
 from workmods.config import CONFIG_DIR, WorkmodsConfig
 from workmods.i18n import Localization
 from workmods.models import InstalledMod
+from workmods.mod_updates import find_updates
+from workmods.mod_transactions import update_mod, rollback_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
 from workmods.registry import ALL_GAMES
@@ -41,6 +44,23 @@ from workmods.ui.common import populate_game_filter, selected_game_id
 from workmods.ui.theme import load_icon
 from workmods.ui.widgets import CoverLabel, ModRow, initial_pixmap
 from workmods.utils import open_folder
+
+
+class ModJobs(QThread):
+    progress = pyqtSignal(str)
+
+    def __init__(self, jobs):
+        super().__init__()
+        self.jobs = jobs
+        self.errors = []
+
+    def run(self):
+        for index, (name, action, args) in enumerate(self.jobs, 1):
+            self.progress.emit(f"{index}/{len(self.jobs)} — {name}")
+            try:
+                action(*args)
+            except Exception as exc:
+                self.errors.append(f"{name}: {exc}")
 
 
 class InstalledTab(QWidget):
@@ -87,6 +107,9 @@ class InstalledTab(QWidget):
         top.addStretch()
         top.addWidget(self.game_filter)
         top.addWidget(btn_refresh)
+        btn_updates = QPushButton(self.loc.t("mod_updates", "UPDATES"))
+        btn_updates.clicked.connect(self._update_all)
+        top.addWidget(btn_updates)
         layout.addLayout(top)
 
         profile_row = QHBoxLayout()
@@ -215,6 +238,9 @@ class InstalledTab(QWidget):
         actions.addWidget(self.btn_open)
         actions.addWidget(self.btn_toggle)
         actions.addWidget(self.btn_delete)
+        btn_rollback = QPushButton(self.loc.t("mod_rollback", "ROLLBACK"))
+        btn_rollback.clicked.connect(self._rollback_selected)
+        actions.addWidget(btn_rollback)
         actions.addStretch()
         detail_layout.addLayout(actions)
 
@@ -358,6 +384,62 @@ class InstalledTab(QWidget):
             else self.loc.t("enable_mod", "ENABLE")
         )
         self.btn_delete.setEnabled(True)
+
+    def _run_mod_jobs(self, jobs):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.loc.t("mod_updates", "UPDATES"))
+        dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        layout = QVBoxLayout(dialog)
+        label = QLabel(self.loc.t("mod_working", "Working…"))
+        layout.addWidget(label)
+        worker = ModJobs(jobs)
+        worker.progress.connect(label.setText)
+        worker.finished.connect(dialog.accept)
+        # Escape must not close the modal while disk operations are running.
+        dialog.reject = lambda: None
+        worker.start()
+        dialog.exec()
+        worker.wait()
+        self.scan()
+        self.mods_changed.emit("")
+        if worker.errors:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), "\n".join(worker.errors))
+
+    def _update_all(self):
+        registry = self.store.registry
+        if registry is None:
+            QMessageBox.information(self, self.loc.t("mod_updates", "UPDATES"),
+                                    self.loc.t("mod_registry_missing", "Load the catalog first."))
+            return
+        rows = list(self._rows.values())
+        updates = find_updates((mod for mod, _ in rows), registry)
+        jobs = []
+        labels = []
+        for update in updates:
+            local, remote = update.installed, update.available
+            root = next(root for mod, root in rows if mod is local)
+            if Path(local.path) != root / local.mod_id or not remote.sha256:
+                continue
+            jobs.append((local.display_name, update_mod, (root, remote, local.version)))
+            labels.append(f"{local.display_name}: {local.version} → {remote.version}")
+        if not jobs:
+            QMessageBox.information(self, self.loc.t("mod_updates", "UPDATES"),
+                                    self.loc.t("mod_no_updates", "No verified updates available."))
+            return
+        if QMessageBox.question(self, self.loc.t("mod_update_all", "Update all"),
+                                "\n".join(labels)) == QMessageBox.StandardButton.Yes:
+            self._run_mod_jobs(jobs)
+
+    def _rollback_selected(self):
+        selected = self._selected()
+        if selected is None:
+            return
+        mod, root = selected
+        if Path(mod.path) != root / mod.mod_id:
+            return
+        if QMessageBox.question(self, self.loc.t("mod_rollback", "ROLLBACK"),
+                                mod.display_name) == QMessageBox.StandardButton.Yes:
+            self._run_mod_jobs([(mod.display_name, rollback_mod, (root, mod.mod_id))])
 
     def _profile_game_id(self) -> str:
         game_id = selected_game_id(self.game_filter)
