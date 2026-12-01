@@ -5,6 +5,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -19,7 +20,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from workmods.config import WorkmodsConfig
+from workmods.config import CONFIG_DIR, WorkmodsConfig
+from workmods.favorites import Favorites
 from workmods.i18n import Localization
 from workmods.models import Mod
 from workmods.net import RegistryStore
@@ -49,6 +51,7 @@ class CatalogTab(QWidget):
         self.store = store
         self._worker: InstallWorker | None = None
         self._image_workers: list[ImageDownloader] = []
+        self.favorites = Favorites(CONFIG_DIR / "favorites.json")
         self._build_ui()
 
         self.store.loaded.connect(self._on_registry_loaded)
@@ -81,7 +84,10 @@ class CatalogTab(QWidget):
         self.btn_refresh.setToolTip(self.loc.t("refresh", "Refresh catalog"))
         self.btn_refresh.clicked.connect(self.reload)
 
+        self.only_favorites = QCheckBox(self.loc.t("favorites_only", "Favorites"))
+        self.only_favorites.toggled.connect(self._refresh_list)
         top_layout.addWidget(self.search, 1)
+        top_layout.addWidget(self.only_favorites)
         top_layout.addWidget(self.count_label)
         top_layout.addWidget(self.game_filter)
         top_layout.addWidget(self.btn_refresh)
@@ -168,7 +174,10 @@ class CatalogTab(QWidget):
 
         btn_box = QHBoxLayout()
         btn_box.setSpacing(10)
+        self.btn_favorite = QPushButton(self.loc.t("favorite_toggle", "Toggle favorite"))
+        self.btn_favorite.clicked.connect(self._toggle_favorite)
         btn_box.addWidget(self.btn_install)
+        btn_box.addWidget(self.btn_favorite)
         btn_box.addWidget(self.btn_folder)
         btn_box.addStretch()
         detail_layout.addLayout(btn_box)
@@ -224,7 +233,10 @@ class CatalogTab(QWidget):
             if registry
             else []
         )
-        current_id = self._current_mod().id if self.list.currentItem() else ""
+        if self.only_favorites.isChecked():
+            mods = [m for m in mods if self._is_favorite(m)]
+        current = self._current_mod()
+        current_id = (current.game_id, current.id) if current else None
 
         self.list.blockSignals(True)
         self.list.clear()
@@ -241,12 +253,12 @@ class CatalogTab(QWidget):
             self.list.setItemWidget(
                 item,
                 ModRow(
-                    mod.name,
+                    ("★ " if self._is_favorite(mod) else "") + mod.name,
                     meta,
                     badge=self.loc.t("badge_installed", "Installed") if installed else "",
                 ),
             )
-            if mod.id == current_id:
+            if (mod.game_id, mod.id) == current_id:
                 self.list.setCurrentItem(item)
         self.list.blockSignals(False)
         self.count_label.setText(f"{len(mods)} {self.loc.t('found', 'FOUND')}" +
@@ -257,6 +269,20 @@ class CatalogTab(QWidget):
             self._show_empty()
         elif self.list.currentItem() is None and self.list.count():
             self.list.setCurrentRow(0)
+
+    def _is_favorite(self, mod):
+        return self.favorites.contains(self.config.registry_url, mod.game_id, mod.id)
+
+    def _toggle_favorite(self):
+        mod = self._current_mod()
+        if mod is None:
+            return
+        try:
+            self.favorites.toggle(self.config.registry_url, mod.game_id, mod.id)
+        except OSError as exc:
+            QMessageBox.warning(self, self.loc.t("error", "Error"), str(exc))
+            return
+        self._refresh_list()
 
     def _info_cell(self, row: QHBoxLayout, title: str) -> QLabel:
         cell = QVBoxLayout()
