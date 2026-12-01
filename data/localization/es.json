@@ -192,5 +192,8 @@
   "job_close": "Cerrar",
   "job_history": "HISTORIAL",
   "job_retry": "Reintentar actualizaciones",
-  "job_retry_confirm": "¿Reintentar las actualizaciones fallidas?"
+  "job_retry_confirm": "¿Reintentar las actualizaciones fallidas?",
+  "mod_recover": "RECUPERAR",
+  "mod_recover_none": "No hay mods ausentes con copia de seguridad.",
+  "mod_recover_pick": "Selecciona la copia que deseas restaurar"
 }
