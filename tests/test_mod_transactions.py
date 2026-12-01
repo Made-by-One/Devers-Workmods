@@ -69,3 +69,22 @@ def test_failed_replacement_restores_original(package, monkeypatch):
     with pytest.raises(OSError, match="simulated"):
         tx.update_mod(root, mod, "1.0")
     assert (target / "asset.txt").read_text() == "old"
+
+
+def test_failed_rollback_restoration_keeps_recovery_copy(package, monkeypatch):
+    root, target, mod = package
+    tx.update_mod(root, mod, "1.0")
+    from pathlib import Path
+    rename = Path.rename
+
+    def fail_restore(self, destination):
+        if self.name == "current" or self.name.endswith(".previous"):
+            raise OSError("simulated disk failure")
+        return rename(self, destination)
+
+    monkeypatch.setattr(Path, "rename", fail_restore)
+    with pytest.raises(OSError):
+        tx.rollback_mod(root, mod.id)
+    copies = list(root.glob(".workmods-rollback-*/current/asset.txt"))
+    assert len(copies) == 1
+    assert copies[0].read_text() == "new"
