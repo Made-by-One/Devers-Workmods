@@ -28,6 +28,7 @@ from workmods.i18n import Localization
 from workmods.models import InstalledMod
 from workmods.mod_updates import find_updates
 from workmods.local_import import import_zip
+from workmods.job_queue import JobQueue
 from workmods.mod_transactions import update_mod, rollback_mod
 from workmods.net import RegistryStore
 from workmods.profiles import ModProfileStore, ProfileError
@@ -48,20 +49,16 @@ from workmods.utils import open_folder
 
 
 class ModJobs(QThread):
-    progress = pyqtSignal(str)
+    progress = pyqtSignal(int, object)
 
     def __init__(self, jobs):
         super().__init__()
-        self.jobs = jobs
+        self.queue = JobQueue(jobs)
         self.errors = []
 
     def run(self):
-        for index, (name, action, args) in enumerate(self.jobs, 1):
-            self.progress.emit(f"{index}/{len(self.jobs)} — {name}")
-            try:
-                action(*args)
-            except Exception as exc:
-                self.errors.append(f"{name}: {exc}")
+        results = self.queue.run(lambda index, result: self.progress.emit(index, result))
+        self.errors = [f"{r.name}: {r.error}" for r in results if r.status == "failed"]
 
 
 class InstalledTab(QWidget):
@@ -413,8 +410,27 @@ class InstalledTab(QWidget):
         label = QLabel(self.loc.t("mod_working", "Working…"))
         layout.addWidget(label)
         worker = ModJobs(jobs)
-        worker.progress.connect(label.setText)
-        worker.finished.connect(dialog.accept)
+        entries = QListWidget()
+        for name, _, _ in jobs:
+            entries.addItem(f"{name} — " + self.loc.t("job_pending", "Pending"))
+        layout.addWidget(entries)
+        cancel = QPushButton(self.loc.t("job_cancel_remaining", "Cancel remaining"))
+        layout.addWidget(cancel)
+        def request_cancel():
+            worker.queue.cancel()
+            cancel.setEnabled(False)
+        cancel.clicked.connect(request_cancel)
+        def show_progress(index, result):
+            status = self.loc.t("job_" + result.status, result.status.capitalize())
+            entries.item(index).setText(f"{result.name} — {status}")
+            label.setText(f"{index + 1}/{len(jobs)}")
+        worker.progress.connect(show_progress)
+        def finish():
+            cancel.setEnabled(False)
+            done = QPushButton(self.loc.t("job_close", "Close"))
+            done.clicked.connect(dialog.accept)
+            layout.addWidget(done)
+        worker.finished.connect(finish)
         # Escape must not close the modal while disk operations are running.
         dialog.reject = lambda: None
         worker.start()
