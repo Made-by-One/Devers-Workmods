@@ -65,7 +65,7 @@ jobs:
           - os: windows-latest
             artifact: windows-x86_64
             package: windows
-          - os: macos-15
+          - os: macos-15-intel
             artifact: macos
             package: macos
     runs-on: ${{ matrix.os }}
@@ -227,7 +227,7 @@ jobs:
             **Downloads**
             - Windows x64: `Workmods-windows-x86_64.zip`
             - Linux x86_64: `Workmods-linux-x86_64.tar.gz`
-            - macOS: `Workmods-macos.zip` (built on the current GitHub macOS runner)
+            - macOS: `Workmods-macos.zip` (Intel x86_64, Apple Silicon requires Rosetta)
 
             **Install**
             1. Download the archive for your system and unpack it.
