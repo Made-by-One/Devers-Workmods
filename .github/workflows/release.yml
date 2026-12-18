@@ -216,10 +216,9 @@ jobs:
             Public beta of Workmods.
 
             **Highlights**
-            - Batch mod updates with checksum verification and rollback.
-            - Offline catalog cache, favorites and local ZIP import.
-            - Operation history, cancellation between jobs and retry of failed updates.
-            - Backup recovery controls and six-language localization.
+            - Launch Workmods for the current game and switch profiles from Devers Launcher 2.0.
+            - Share a persistent mods folder with the Unity SDK and show profile status on paired Connect devices.
+            - GitHub device authorization and system credential storage. The OAuth app needs Device Flow enabled.
 
             **Beta limitations**
             - Catalog installs still use a separate worker; recovery is user initiated.
