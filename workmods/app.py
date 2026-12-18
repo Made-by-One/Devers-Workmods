@@ -25,8 +25,22 @@ def main(argv: list[str] | None = None) -> int:
     app.setStyleSheet(APP_STYLESHEET)
 
     from workmods.game_lock import valid_id
-    config = WorkmodsConfig.load()
     args = app.arguments()[1:]
+    if args[:1] == ["--apply-profile"]:
+        if len(args) != 3 or not valid_id(args[1]):
+            return 2
+        from workmods.bridge import apply_profile
+        from workmods.config import CONFIG_DIR
+        from workmods.profiles import ModProfileStore, ProfileError
+        from workmods.storage import StorageError
+        try:
+            store = ModProfileStore(CONFIG_DIR / "profiles.json")
+            store.load()
+            apply_profile(WorkmodsConfig.load(), args[1], store, args[2])
+            return 0
+        except (ValueError, OSError, StorageError, ProfileError):
+            return 1
+    config = WorkmodsConfig.load()
     game = args[1] if len(args) == 2 and args[0] == "--game" else None
     if valid_id(game):
         config.ensure_game(game)

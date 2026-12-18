@@ -18,7 +18,10 @@ def snapshot(config, game_id, profiles):
     matching = [p.name for p in profiles.collection.profiles.values()
                 if p.game_id == game_id and set(p.enabled) == enabled
                 and set(p.disabled) == disabled]
+    names = sorted(p.name for p in profiles.collection.profiles.values()
+                   if p.game_id == game_id and len(p.name) <= 80 and p.name.isprintable())
     return {"schema_version": 1, "game_id": game_id, "mods_root": str(root),
+            "profiles": names[:100],
             "enabled_count": len(enabled), "disabled_count": len(disabled),
             "profile": matching[0] if len(matching) == 1 else ""}
 

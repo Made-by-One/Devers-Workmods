@@ -29,6 +29,7 @@ class BridgeTest(unittest.TestCase):
     def test_apply_and_snapshot(self):
         data = apply_profile(self.cfg, "mbo-demo", self.store, "Off")
         self.assertEqual(data["profile"], "Off")
+        self.assertEqual(data["profiles"], ["Off"])
         self.assertEqual(data["disabled_count"], 1)
         self.assertNotIn("fake-token", str(data))
         self.assertNotIn("github_token", self.cfg.to_dict())
@@ -48,3 +49,13 @@ class BridgeTest(unittest.TestCase):
             apply_profile(self.cfg, "another", self.store, "Off")
         with self.assertRaises(ValueError):
             publish(self.cfg, "../invalid", self.store)
+
+    def test_legacy_token_is_removed_even_without_keyring(self):
+        path = self.root / "preferences.json"
+        path.write_text('{"github_token":"fake-token","language":"ru"}')
+        with patch("workmods.config.CONFIG_FILE", path), patch(
+                "workmods.credentials.store_token", return_value=False):
+            loaded = WorkmodsConfig.load()
+            self.assertEqual(loaded.github_token, "fake-token")
+            self.assertEqual(loaded.language, "ru")
+            self.assertNotIn("fake-token", path.read_text())

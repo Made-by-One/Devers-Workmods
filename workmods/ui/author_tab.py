@@ -293,7 +293,8 @@ class AuthorStudioTab(QWidget):
         self.auth_label.setText(f"{self.loc.t('error', 'Error')}: {message}")
 
     def _logout(self, silent: bool = False) -> None:
-        if not store_token("") and not silent:
+        cleared = store_token("")
+        if not cleared and not silent:
             QMessageBox.warning(self, "Workmods", self.loc.t("vault_error", "Check the system keyring."))
         self.config.github_token = ""
         self.config.save()
@@ -301,7 +302,7 @@ class AuthorStudioTab(QWidget):
         self.user_repos = []
         self._set_avatar_placeholder()
         self._apply_auth_state()
-        if not silent:
+        if cleared and not silent:
             QMessageBox.information(
                 self, self.loc.t("logout_title", "Logout"), self.loc.t("logout_ok", "Logged out successfully.")
             )

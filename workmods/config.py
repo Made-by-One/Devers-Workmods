@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -197,9 +198,13 @@ class WorkmodsConfig:
             if path == CONFIG_FILE:
                 from .credentials import read_token, store_token
                 if config.github_token:
-                    # Do not silently drop a legacy credential on a failed transfer.
-                    if store_token(config.github_token):
+                    # Keep the token in memory for this session if no keyring is available.
+                    store_token(config.github_token)
+                    try:
                         config.save(path)
+                    except OSError:
+                        import logging
+                        logging.getLogger(__name__).warning("Could not remove legacy credential from preferences")
                 else:
                     config.github_token = read_token()
             return config
@@ -209,8 +214,13 @@ class WorkmodsConfig:
     def save(self, path: Path | None = None) -> None:
         path = Path(path or CONFIG_FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(self.to_dict(), handle, indent=2, ensure_ascii=False)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            staged = Path(handle.name)
+            handle.write(json.dumps(self.to_dict(), indent=2, ensure_ascii=False).encode())
+        try:
+            os.replace(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
 
 
 __all__ = [

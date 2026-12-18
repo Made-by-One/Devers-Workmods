@@ -606,7 +606,7 @@ class InstalledTab(QWidget):
         except (OSError, ProfileError) as exc:
             QMessageBox.critical(self, self.loc.t("error", "Error"), str(exc))
             return
-        self._refresh_profiles(game_id)
+        self.scan()
 
     def _apply_profile(self) -> None:
         name = self._selected_profile_name()
