@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-import requests
 
 from workmods.models import DEFAULT_GAME_ID, InstalledMod, normalize_game_id
 
@@ -88,6 +87,7 @@ def download_file(
     """Stream ``url`` to ``dest`` (GitHub release assets redirect internally)."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
+    import requests
     with requests.get(url, stream=True, timeout=timeout, allow_redirects=True) as response:
         response.raise_for_status()
         total = int(response.headers.get("Content-Length") or 0)

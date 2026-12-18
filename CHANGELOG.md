@@ -3,7 +3,13 @@
 All notable changes to Workmods. The format follows Keep a Changelog and the
 project uses legacy letter suffixes for the early beta releases.
 
-## [1.4b] — Public beta (pending publication)
+## [2.0.0-beta.1] — Public beta
+
+- Open a game from Launcher 2.0, select profiles and share the active mod count with paired Connect clients.
+- Share the persistent mods directory with the Unity SDK. Coordinate profile changes with Launcher using a per-game lock.
+- GitHub sign-in now uses device authorization and the OS credential store. OAuth app owners must enable Device Flow.
+
+## [1.4b] — Public beta · 2026-12-01
 
 ### Added
 

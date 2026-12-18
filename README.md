@@ -4,7 +4,7 @@
 
 **Languages:** English · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [中文](README.zh.md)
 
-**Status:** `v1.3b` — public beta with a redesigned client. [Download the latest beta](https://github.com/Made-by-One/Devers-Workmods/releases/tag/v1.3b) or read
+**Status:** `v2.0.0-beta.1` — public beta with a redesigned client. [Download the latest beta](https://github.com/Made-by-One/Devers-Workmods/releases/tag/v2.0.0-beta.1) or read
 [Known limitations](#known-limitations-before-public-launch) before relying on it for a real game.
 
 Workmods is three things that share one format:
@@ -52,7 +52,7 @@ Mods live in the modder's own GitHub repository and are distributed through GitH
 │   ├── updater.py              # release checks, signature verification, rollback
 │   ├── github_api.py           # thin GitHub REST client
 │   ├── publisher.py            # zip → repo → release → submission pull request
-│   ├── oauth.py                # GitHub OAuth callback server
+│   ├── oauth.py                # GitHub OAuth device flow
 │   ├── net.py                  # Qt network adapter for the registry
 │   ├── i18n.py                 # localization + system language detection
 │   ├── devtools.py             # scaffold / validate / pack / compatibility (no Qt)
@@ -147,7 +147,7 @@ You need a GitHub account. Workmods creates and fills a repository for you — y
    }
    ```
 
-2. **Log in** in the **Author Studio** tab (GitHub OAuth, `repo` scope).
+2. **Log in** in the **Author Studio** tab (GitHub Device Flow, `public_repo` scope).
 3. **New Repo** creates a public repository; pick it in the editor.
 4. **Create**, fill in name, version, description, target game, optional icon/banner, select the files folder.
 5. **Publish & Request Addition.** The client:
@@ -323,10 +323,8 @@ These are deliberate v1.0 boundaries, not bugs to discover later:
 1. **Publishing is PR-based and manual.** Anybody can open a submission pull
    request without registry access, but a maintainer still has to review and
    merge it; there is no automated malware scanning or trust score yet.
-2. **Mod updates are manual.** The client can update itself from **Settings →
-   Application Updates**, but installed mods still need to be installed again;
-   there is no "update available" diff, dependency graph or load order between
-   mods.
+2. **Mod updates** support batch discovery and one previous version for rollback.
+   Dependency resolution and automatic load ordering are out of scope.
 3. **Large files:** mod files are uploaded through the GitHub Contents API and
    are unsuitable above ~50–100 MB; use the release asset / manual PR path for
    huge content.
@@ -337,3 +335,25 @@ These are deliberate v1.0 boundaries, not bugs to discover later:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Devers ecosystem · development branch
+
+Start the GUI with `--game mbo-demo` to select that game. The Launcher
+reads local snapshots from `~/.devers_workmods/bridge/` (or
+`WORKMODS_CONFIG_DIR/bridge/`). Both desktop clients must use the same
+config directory. Profile names are reported only on an exact, unique match.
+Use stable lowercase game IDs with hyphens. Older IDs remain local.
+
+```sh
+python -m workmods status --game mbo-demo --json
+python -m workmods profile apply Demo --game mbo-demo --json
+```
+
+Games can use `WorkmodsSDK.Initialize(gameId: "mbo-demo")`. When the ID matches,
+the SDK reads the persistent directory passed by Launcher. An explicit
+modsRoot takes precedence. Without Launcher the SDK keeps its normal fallback.
+
+Authors must enable Device Flow in their GitHub OAuth app settings or select
+an enabled public client ID via WORKMODS_GITHUB_CLIENT_ID. Revoke the legacy
+client secret before release. Author login uses the OS keyring when available.
+Back up local settings before upgrading. No GitHub login is needed for play.

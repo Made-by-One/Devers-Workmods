@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +19,7 @@ from typing import Any, Iterator
 from workmods.models import DEFAULT_GAME_ID, UNASSIGNED_GAME_NAME, Game, normalize_game_id
 
 APP_NAME = "Workmods"
-APP_VERSION = "1.4b"
+APP_VERSION = "2.0.0-beta.1"
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("WORKMODS_DATA_DIR", PROJECT_ROOT / "data"))
@@ -39,11 +40,7 @@ DEFAULT_REGISTRY_URL = (
 # values are only defaults so existing installs keep working; deployments should
 # override them through the environment.
 GITHUB_CLIENT_ID = os.environ.get("WORKMODS_GITHUB_CLIENT_ID", "Ov23liTU4bp8UkRw1Wco")
-GITHUB_CLIENT_SECRET = os.environ.get(
-    "WORKMODS_GITHUB_CLIENT_SECRET", "876493fead76f7880f20e51c7dc072832e4980e2"
-)
-OAUTH_CALLBACK_PORT = int(os.environ.get("WORKMODS_OAUTH_PORT", "8080"))
-OAUTH_SCOPE = "repo"
+OAUTH_SCOPE = "public_repo"
 
 
 def default_mods_dir(game_id: str = DEFAULT_GAME_ID) -> str:
@@ -64,7 +61,7 @@ class WorkmodsConfig:
     registry_url: str = DEFAULT_REGISTRY_URL
     # Empty means "not chosen yet": the UI falls back to the system language.
     language: str = ""
-    github_token: str = ""
+    github_token: str = field(default="", repr=False)
     active_game_id: str = DEFAULT_GAME_ID
     games: list[Game] = field(
         default_factory=lambda: [
@@ -185,7 +182,6 @@ class WorkmodsConfig:
         return {
             "registry_url": self.registry_url,
             "language": self.language,
-            "github_token": self.github_token,
             "active_game_id": self.active_game_id,
             "games": [game.to_dict() for game in self.games],
         }
@@ -197,20 +193,39 @@ class WorkmodsConfig:
             return cls()
         try:
             with open(path, "r", encoding="utf-8") as handle:
-                return cls.from_dict(json.load(handle))
+                data = json.load(handle)
+            config = cls.from_dict(data)
+            if path == CONFIG_FILE:
+                from .credentials import read_token, store_token
+                if config.github_token:
+                    # Keep the token in memory for this session if no keyring is available.
+                    store_token(config.github_token)
+                    try:
+                        config.save(path)
+                    except OSError:
+                        import logging
+                        logging.getLogger(__name__).warning("Could not remove legacy credential from preferences")
+                else:
+                    config.github_token = read_token()
+            return config
         except (OSError, ValueError):
             return cls()
 
     def save(self, path: Path | None = None) -> None:
         path = Path(path or CONFIG_FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(self.to_dict(), handle, indent=2, ensure_ascii=False)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            staged = Path(handle.name)
+            handle.write(json.dumps(self.to_dict(), indent=2, ensure_ascii=False).encode())
+        try:
+            os.replace(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
 
 
 __all__ = [
     "APP_NAME", "APP_VERSION", "CONFIG_DIR", "CONFIG_FILE",
-    "DATA_DIR", "DEFAULT_REGISTRY_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
-    "OAUTH_CALLBACK_PORT", "OAUTH_SCOPE", "PROJECT_ROOT", "REGISTRY_BRANCH",
+    "DATA_DIR", "DEFAULT_REGISTRY_URL", "GITHUB_CLIENT_ID",
+    "OAUTH_SCOPE", "PROJECT_ROOT", "REGISTRY_BRANCH",
     "REGISTRY_REPO", "WorkmodsConfig", "default_mods_dir",
 ]

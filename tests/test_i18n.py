@@ -1,6 +1,6 @@
 from workmods.i18n import Localization, get_available_languages, normalize_language, resolve_language
 
-EXPECTED_LANGUAGES = {"de", "en", "es", "fr", "ru", "zh"}
+EXPECTED_LANGUAGES = {"de", "en", "es", "fr", "ru", "zh", "uk", "pt"}
 
 
 def test_shipped_catalogs_share_the_english_key_set():
@@ -16,7 +16,8 @@ def test_normalize_language_accepts_locale_variants():
     assert normalize_language("ru_RU.UTF-8") == "ru"
     assert normalize_language("de-DE") == "de"
     assert normalize_language("ZH") == "zh"
-    assert normalize_language("pt_BR") == "en"
+    assert normalize_language("pt_BR") == "pt"
+    assert normalize_language("uk_UA") == "uk"
     assert normalize_language("") == "en"
 
 

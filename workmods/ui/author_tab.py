@@ -24,7 +24,8 @@ from workmods.github_api import GitHubClient
 from workmods.i18n import Localization
 from workmods.models import InstalledMod, Mod
 from workmods.net import RegistryStore
-from workmods.oauth import OAuthServerThread, authorize_url
+from workmods.oauth import DeviceLogin
+from workmods.credentials import store_token
 from workmods.storage import scan_installed_mods, uninstall_mod
 from workmods.ui.editor_dialog import ModEditorDialog
 from workmods.ui.theme import load_icon, scale_pixmap
@@ -52,7 +53,7 @@ class AuthorStudioTab(QWidget):
         self._rows: dict[str, tuple[InstalledMod, Path]] = {}
         self._profile_worker: ProfileWorker | None = None
         self._avatar_worker: ImageDownloader | None = None
-        self._oauth: OAuthServerThread | None = None
+        self._oauth: DeviceLogin | None = None
         self._build_ui()
 
         self.store.loaded.connect(lambda _registry: self.refresh_data())
@@ -225,13 +226,22 @@ class AuthorStudioTab(QWidget):
         self.btn_auth.setText(self.loc.t("login_waiting", "WAITING FOR BROWSER..."))
         self.btn_auth.setEnabled(False)
 
-        self._oauth = OAuthServerThread(parent=self)
+        if self._oauth:
+            self._oauth.deleteLater()
+        self._oauth = DeviceLogin(parent=self)
+        self._oauth.code_ready.connect(self._display_code)
         self._oauth.auth_success.connect(self._on_auth_success)
         self._oauth.auth_failed.connect(self._on_auth_failed)
         self._oauth.start()
-        webbrowser.open(authorize_url())
+
+    def _display_code(self, code: str) -> None:
+        self.auth_hint.setText(f"github.com/login/device   ·   {code}")
+        webbrowser.open("https://github.com/login/device")
 
     def _on_auth_success(self, token: str) -> None:
+        self.auth_hint.setText(self.loc.t("account_hint", "Sign in to publish mods."))
+        if not store_token(token):
+            QMessageBox.information(self, "Workmods", self.loc.t("session_only", "Session only"))
         self.config.github_token = token
         self.config.save()
         self.btn_auth.setText(self.loc.t("login_github", "LOGIN VIA GITHUB"))
@@ -239,6 +249,7 @@ class AuthorStudioTab(QWidget):
         self._fetch_profile()
 
     def _on_auth_failed(self, message: str) -> None:
+        self.auth_hint.setText(self.loc.t("account_hint", "Sign in to publish mods."))
         self.btn_auth.setText(self.loc.t("login_github", "LOGIN VIA GITHUB"))
         self.btn_auth.setEnabled(True)
         QMessageBox.critical(self, self.loc.t("login_failed", "Login failed"), message)
@@ -282,13 +293,16 @@ class AuthorStudioTab(QWidget):
         self.auth_label.setText(f"{self.loc.t('error', 'Error')}: {message}")
 
     def _logout(self, silent: bool = False) -> None:
+        cleared = store_token("")
+        if not cleared and not silent:
+            QMessageBox.warning(self, "Workmods", self.loc.t("vault_error", "Check the system keyring."))
         self.config.github_token = ""
         self.config.save()
         self.user_data = {}
         self.user_repos = []
         self._set_avatar_placeholder()
         self._apply_auth_state()
-        if not silent:
+        if cleared and not silent:
             QMessageBox.information(
                 self, self.loc.t("logout_title", "Logout"), self.loc.t("logout_ok", "Logged out successfully.")
             )

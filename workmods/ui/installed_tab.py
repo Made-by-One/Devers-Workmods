@@ -32,10 +32,12 @@ from workmods.job_queue import JobQueue
 from workmods.job_history import JobHistory
 from workmods.mod_transactions import update_mod, rollback_mod, recover_missing_mod
 from workmods.net import RegistryStore
+from workmods.bridge import apply_profile, publish
+from workmods.game_lock import valid_id
 from workmods.profiles import ModProfileStore, ProfileError
 from workmods.registry import ALL_GAMES
 from workmods.storage import (
-    apply_mod_state,
+    StorageError,
     disable_mod,
     disabled_root,
     enable_mod,
@@ -281,6 +283,11 @@ class InstalledTab(QWidget):
         for game, install_root in self.config.iter_game_dirs():
             if game_id not in (ALL_GAMES, game.id):
                 continue
+            if valid_id(game.id):
+                try:
+                    publish(self.config, game.id, self._profile_store)
+                except OSError:
+                    pass  # A read-only profile must still be browsable.
             for mod in scan_installed_mods(install_root, game.id):
                 rows.append((mod, install_root))
             for mod in scan_disabled_mods(install_root, game.id):
@@ -599,7 +606,7 @@ class InstalledTab(QWidget):
         except (OSError, ProfileError) as exc:
             QMessageBox.critical(self, self.loc.t("error", "Error"), str(exc))
             return
-        self._refresh_profiles(game_id)
+        self.scan()
 
     def _apply_profile(self) -> None:
         name = self._selected_profile_name()
@@ -617,10 +624,11 @@ class InstalledTab(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        install_root = self.config.install_dir_for(profile.game_id)
-        apply_mod_state(
-            install_root, enabled=profile.enabled, disabled=profile.disabled
-        )
+        try:
+            apply_profile(self.config, profile.game_id, self._profile_store, name)
+        except (OSError, ValueError, StorageError) as exc:
+            QMessageBox.warning(self, "Workmods", str(exc))
+            return
         self.scan()
         self.mods_changed.emit("")
 

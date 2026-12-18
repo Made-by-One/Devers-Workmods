@@ -9,26 +9,26 @@ from workmods.config import DATA_DIR
 FONT_SANS = '"Segoe UI", "Inter", "Noto Sans", "DejaVu Sans"'
 FONT_MONO = '"Consolas", "JetBrains Mono", "DejaVu Sans Mono"'
 
-ACCENT = "#8b5cf6"
+from workmods.devers_palette import ACCENT, BACKGROUND, SURFACE, LINE, TEXT, MUTED
 ACCENT_SOFT = "rgba(139, 92, 246, 0.12)"
 
 APP_STYLESHEET = f"""
     QWidget {{
         background: transparent;
-        color: #e9e7f3;
+        color: {TEXT};
         font-family: {FONT_SANS};
         font-size: 13px;
     }}
-    QMainWindow {{ background: #08080d; }}
-    QDialog {{ background: #0c0c14; }}
+    QMainWindow {{ background: {BACKGROUND}; }}
+    QDialog {{ background: {SURFACE}; }}
     QDialog QLabel {{ color: #b6b4c8; }}
 
     QWidget#header {{
-        background: #0a0a11;
-        border-bottom: 1px solid #1e1e2c;
+        background: {SURFACE};
+        border-bottom: 1px solid {LINE};
     }}
     QLabel#wordmark {{ color: #f8f6ff; font-size: 20px; font-weight: 800; letter-spacing: 6px; }}
-    QLabel#tagline {{ color: #68687f; font-size: 9px; font-weight: 600; letter-spacing: 2px; }}
+    QLabel#tagline {{ color: {MUTED}; font-size: 9px; font-weight: 600; letter-spacing: 2px; }}
     QLabel#chip {{
         background: #12121b; border: 1px solid #252534; border-radius: 9px;
         padding: 5px 11px; color: #b3b1c6; font-size: 10px; font-weight: 600;

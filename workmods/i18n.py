@@ -20,6 +20,8 @@ FALLBACK_LANGUAGE = "en"
 # stored in the configuration.
 LANGUAGE_NAMES = {
     "en": "English",
+    "uk": "Українська",
+    "pt": "Português",
     "ru": "Русский",
     "de": "Deutsch",
     "es": "Español",

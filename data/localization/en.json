@@ -1,4 +1,6 @@
 {
+  "session_only": "No secure storage available. Signed in for this session only.",
+  "vault_error": "Could not confirm credential removal. Check the system keyring.",
   "app_tagline": "UNIVERSAL MOD MANAGER",
   "window_title": "universal mod manager",
   "catalog": "CATALOG",

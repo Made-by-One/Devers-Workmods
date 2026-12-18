@@ -1,4 +1,6 @@
 {
+  "session_only": "Keine sichere Ablage. Anmeldung nur für diese Sitzung.",
+  "vault_error": "Löschen nicht bestätigt. Bitte Schlüsselbund prüfen.",
   "app_tagline": "UNIVERSALER MOD-MANAGER",
   "window_title": "universeller Mod-Manager",
   "catalog": "KATALOG",
