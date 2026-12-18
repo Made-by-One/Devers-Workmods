@@ -65,7 +65,7 @@ jobs:
           - os: windows-latest
             artifact: windows-x86_64
             package: windows
-          - os: macos-latest
+          - os: macos-15
             artifact: macos
             package: macos
     runs-on: ${{ matrix.os }}
