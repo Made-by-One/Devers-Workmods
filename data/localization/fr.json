@@ -1,4 +1,6 @@
 {
+  "session_only": "Stockage sécurisé indisponible. Connexion temporaire.",
+  "vault_error": "Suppression non confirmée. Vérifiez le trousseau.",
   "app_tagline": "GESTIONNAIRE UNIVERSEL DE MODS",
   "window_title": "gestionnaire universel de mods",
   "catalog": "CATALOGUE",

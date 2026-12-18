@@ -326,6 +326,14 @@ namespace Workmods
         public static void Initialize(string modsRoot = null, string gameId = null,
             bool verboseLogging = true, bool writeLogToFile = false)
         {
+            // A game opts in with an explicit ID. An explicit path always wins.
+            if (string.IsNullOrEmpty(modsRoot) && !string.IsNullOrEmpty(gameId) &&
+                string.Equals(gameId, Environment.GetEnvironmentVariable("DEVERS_GAME_ID"), StringComparison.Ordinal))
+            {
+                string shared = Environment.GetEnvironmentVariable("DEVERS_MODS_ROOT");
+                if (!string.IsNullOrEmpty(shared) && Path.IsPathRooted(shared) && Directory.Exists(shared))
+                    modsRoot = shared;
+            }
             string root = string.IsNullOrEmpty(modsRoot) ? DefaultModsRoot : modsRoot;
             if (IsInitialized &&
                 (!string.Equals(ModsRoot, root, StringComparison.Ordinal) ||

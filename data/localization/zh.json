@@ -1,4 +1,6 @@
 {
+  "session_only": "安全存储不可用。仅在本次会话登录。",
+  "vault_error": "无法确认凭据已移除。请检查系统密钥环。",
   "app_tagline": "通用模组管理器",
   "window_title": "通用模组管理器",
   "catalog": "目录",

@@ -1,4 +1,6 @@
 {
+  "session_only": "Sin almacén seguro. Solo para esta sesión.",
+  "vault_error": "Comprueba el borrado en el almacén de credenciales.",
   "app_tagline": "GESTOR UNIVERSAL DE MODS",
   "window_title": "gestor universal de mods",
   "catalog": "CATÁLOGO",

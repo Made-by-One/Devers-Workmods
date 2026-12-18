@@ -3,7 +3,7 @@
 All notable changes to Workmods. The format follows Keep a Changelog and the
 project uses legacy letter suffixes for the early beta releases.
 
-## [1.4b] — Public beta (pending publication)
+## [1.4b] — Public beta · 2026-12-01
 
 ### Added
 

@@ -39,11 +39,7 @@ DEFAULT_REGISTRY_URL = (
 # values are only defaults so existing installs keep working; deployments should
 # override them through the environment.
 GITHUB_CLIENT_ID = os.environ.get("WORKMODS_GITHUB_CLIENT_ID", "Ov23liTU4bp8UkRw1Wco")
-GITHUB_CLIENT_SECRET = os.environ.get(
-    "WORKMODS_GITHUB_CLIENT_SECRET", "876493fead76f7880f20e51c7dc072832e4980e2"
-)
-OAUTH_CALLBACK_PORT = int(os.environ.get("WORKMODS_OAUTH_PORT", "8080"))
-OAUTH_SCOPE = "repo"
+OAUTH_SCOPE = "public_repo"
 
 
 def default_mods_dir(game_id: str = DEFAULT_GAME_ID) -> str:
@@ -64,7 +60,7 @@ class WorkmodsConfig:
     registry_url: str = DEFAULT_REGISTRY_URL
     # Empty means "not chosen yet": the UI falls back to the system language.
     language: str = ""
-    github_token: str = ""
+    github_token: str = field(default="", repr=False)
     active_game_id: str = DEFAULT_GAME_ID
     games: list[Game] = field(
         default_factory=lambda: [
@@ -185,7 +181,6 @@ class WorkmodsConfig:
         return {
             "registry_url": self.registry_url,
             "language": self.language,
-            "github_token": self.github_token,
             "active_game_id": self.active_game_id,
             "games": [game.to_dict() for game in self.games],
         }
@@ -197,7 +192,17 @@ class WorkmodsConfig:
             return cls()
         try:
             with open(path, "r", encoding="utf-8") as handle:
-                return cls.from_dict(json.load(handle))
+                data = json.load(handle)
+            config = cls.from_dict(data)
+            if path == CONFIG_FILE:
+                from .credentials import read_token, store_token
+                if config.github_token:
+                    # Do not silently drop a legacy credential on a failed transfer.
+                    if store_token(config.github_token):
+                        config.save(path)
+                else:
+                    config.github_token = read_token()
+            return config
         except (OSError, ValueError):
             return cls()
 
@@ -210,7 +215,7 @@ class WorkmodsConfig:
 
 __all__ = [
     "APP_NAME", "APP_VERSION", "CONFIG_DIR", "CONFIG_FILE",
-    "DATA_DIR", "DEFAULT_REGISTRY_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
-    "OAUTH_CALLBACK_PORT", "OAUTH_SCOPE", "PROJECT_ROOT", "REGISTRY_BRANCH",
+    "DATA_DIR", "DEFAULT_REGISTRY_URL", "GITHUB_CLIENT_ID",
+    "OAUTH_SCOPE", "PROJECT_ROOT", "REGISTRY_BRANCH",
     "REGISTRY_REPO", "WorkmodsConfig", "default_mods_dir",
 ]

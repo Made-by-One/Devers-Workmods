@@ -1,131 +1,78 @@
-"""GitHub OAuth device-less flow: local redirect server on ``localhost``.
+"""GitHub Device Flow. Only the public client ID ships with Workmods."""
+import json
+from time import monotonic
+from urllib.parse import urlencode
 
-The GitHub OAuth app must be configured with the callback
-``http://localhost:8080``.
-"""
+from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
-from __future__ import annotations
-
-import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlparse
-
-import requests
-from PyQt6.QtCore import QThread, pyqtSignal
-
-from workmods.config import GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, OAUTH_CALLBACK_PORT
-
-SUCCESS_HTML = """<!DOCTYPE html>
-<html><head><title>Authentication Successful</title>
-<style>
-body { background:#0a0a0b; color:#c9c5c7; font-family:Consolas,'Courier New',monospace;
-       display:flex; justify-content:center; align-items:center; height:100vh; margin:0; }
-.container { text-align:center; border:1px solid #262326; padding:40px; background:#0e0d0f;
-             border-radius:8px; box-shadow:0 4px 20px rgba(0,0,0,.5); }
-h1 { color:#a78bfa; margin-bottom:10px; font-size:24px; }
-p { color:#858080; font-size:14px; } .icon { font-size:40px; margin-bottom:20px; color:#a78bfa; }
-</style></head>
-<body><div class="container"><div class="icon">&#10003;</div>
-<h1>Auth Successful</h1><p>You can close this window and return to Workmods.</p>
-</div></body></html>"""
-
-ERROR_HTML = """<!DOCTYPE html>
-<html><head><title>Authentication Failed</title>
-<style>
-body { background:#0a0a0b; color:#c9c5c7; font-family:Consolas,'Courier New',monospace;
-       display:flex; justify-content:center; align-items:center; height:100vh; margin:0; }
-.container { text-align:center; border:1px solid #5a1a1a; padding:40px; background:#1a0000;
-             border-radius:8px; }
-h1 { color:#ff8888; margin-bottom:10px; font-size:24px; }
-p { color:#858080; font-size:14px; } .icon { font-size:40px; margin-bottom:20px; color:#ff8888; }
-</style></head>
-<body><div class="container"><div class="icon">&#10007;</div>
-<h1>Auth Failed</h1><p>Could not authenticate. Please try again in the app.</p>
-</div></body></html>"""
+from workmods.config import GITHUB_CLIENT_ID, OAUTH_SCOPE
 
 
-def authorize_url() -> str:
-    return (
-        "https://github.com/login/oauth/authorize"
-        f"?client_id={GITHUB_CLIENT_ID}&scope=repo"
-    )
-
-
-class OAuthServerThread(QThread):
+class DeviceLogin(QObject):
     auth_success = pyqtSignal(str)
     auth_failed = pyqtSignal(str)
+    code_ready = pyqtSignal(str)
 
-    def __init__(self, port: int = OAUTH_CALLBACK_PORT, timeout: int = 120, parent=None):
+    def __init__(self, parent):
         super().__init__(parent)
-        self.port = port
-        self.timeout = timeout
-        self._resolved = False
+        self.network = QNetworkAccessManager(self)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.poll)
 
-    def run(self) -> None:
-        thread = self
+    def start(self):
+        self._post("/login/device/code", {"scope": OAUTH_SCOPE}, self._begin)
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):  # silence stderr access logs
-                pass
+    def _post(self, path, fields, callback):
+        req = QNetworkRequest(QUrl("https://github.com" + path))
+        req.setRawHeader(b"Accept", b"application/json")
+        req.setRawHeader(b"Content-Type", b"application/x-www-form-urlencoded")
+        req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
+                         QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
+        req.setTransferTimeout(15000)
+        body = urlencode(dict(fields, client_id=GITHUB_CLIENT_ID)).encode()
+        reply = self.network.post(req, body)
 
-            def do_GET(self):  # noqa: N802 - http.server API
-                parsed = urlparse(self.path)
-                query = parse_qs(parsed.query)
-                code = (query.get("code") or [None])[0]
+        def finish():
+            try:
+                data = json.loads(bytes(reply.readAll()))
+                if not isinstance(data, dict):
+                    raise ValueError()
+                callback(data)
+            except (TypeError, KeyError, ValueError, OverflowError):
+                self.auth_failed.emit("GitHub sign-in failed. Check connectivity and Device Flow settings.")
+            finally:
+                reply.deleteLater()
 
-                if parsed.path != "/" or not code:
-                    self._respond(400, ERROR_HTML)
-                    return
+        reply.finished.connect(finish)
 
-                token = self._exchange_code(code)
-                if token:
-                    thread._resolved = True
-                    self._respond(200, SUCCESS_HTML)
-                    thread.auth_success.emit(token)
-                elif not thread._resolved:
-                    thread._resolved = True
-                    self._respond(400, ERROR_HTML)
-                    thread.auth_failed.emit("GitHub rejected the authorization code.")
-
-            def _exchange_code(self, code: str) -> str:
-                try:
-                    response = requests.post(
-                        "https://github.com/login/oauth/access_token",
-                        headers={"Accept": "application/json"},
-                        data={
-                            "client_id": GITHUB_CLIENT_ID,
-                            "client_secret": GITHUB_CLIENT_SECRET,
-                            "code": code,
-                        },
-                        timeout=20,
-                    )
-                    if response.status_code == 200:
-                        return str(response.json().get("access_token") or "")
-                except requests.RequestException:
-                    pass
-                return ""
-
-            def _respond(self, status: int, html: str) -> None:
-                self.send_response(status)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(html.encode("utf-8"))
-
-        try:
-            server = HTTPServer(("127.0.0.1", self.port), Handler)
-        except OSError as exc:
-            self.auth_failed.emit(f"Cannot listen on port {self.port}: {exc}")
+    def _begin(self, data):
+        if data.get("error"):
+            self.auth_failed.emit(str(data["error"]))
             return
+        self.code = data["device_code"]
+        self.deadline = monotonic() + int(data["expires_in"])
+        self.interval = max(5, int(data.get("interval", 5)))
+        self.timer.start(self.interval * 1000)
+        self.code_ready.emit(data["user_code"])
 
-        server.timeout = 1
-        deadline = time.time() + self.timeout
-        try:
-            while time.time() < deadline and not self.isInterruptionRequested():
-                server.handle_request()
-        finally:
-            server.server_close()
-            if not self._resolved and not self.isInterruptionRequested():
-                self.auth_failed.emit("Login timed out — no authorization code received.")
+    def poll(self):
+        if monotonic() >= self.deadline:
+            self.auth_failed.emit("Device code expired.")
+            return
+        self._post("/login/oauth/access_token", {
+            "device_code": self.code, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+        }, self._result)
 
-
-__all__ = ["OAuthServerThread", "authorize_url"]
+    def _result(self, data):
+        if data.get("access_token"):
+            self.auth_success.emit(data["access_token"])
+            return
+        error = data.get("error", "authorization_failed")
+        if error not in ("authorization_pending", "slow_down"):
+            self.auth_failed.emit(str(error))
+            return
+        if error == "slow_down":
+            self.interval += 5
+        self.timer.start(self.interval * 1000)

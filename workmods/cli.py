@@ -18,7 +18,6 @@ from workmods.devtools import (
     validate_package,
 )
 from workmods.profiles import ModProfileStore, ProfileError
-from workmods.updater import ClientUpdater, UpdateError
 from workmods.models import DEFAULT_GAME_ID
 
 
@@ -221,6 +220,7 @@ def _cmd_profile(args: argparse.Namespace) -> int:
 def _cmd_update(args: argparse.Namespace) -> int:
     from workmods.config import CONFIG_DIR
 
+    from workmods.updater import ClientUpdater, UpdateError
     updater = ClientUpdater(
         current_version=args.current_version or APP_VERSION,
         repo=args.repo,
@@ -290,6 +290,29 @@ def _add_compatibility_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sdk-version", "--target-sdk-version", dest="sdk_version", default=None, help="target SDK version")
 
 
+def _bridge(args):
+    from workmods.bridge import apply_profile, publish
+    from workmods.config import WorkmodsConfig
+    from workmods.game_lock import valid_id
+    from workmods.storage import StorageError
+
+    try:
+        if not valid_id(args.game):
+            raise ValueError("Invalid game ID")
+        cfg = WorkmodsConfig.load()
+        store = ModProfileStore(Path(args.file) if getattr(args, "file", None) else _default_profile_path())
+        store.load()
+        if args.command == "status":
+            data = publish(cfg, args.game, store)
+        else:
+            data = apply_profile(cfg, args.game, store, args.name)
+    except (OSError, ValueError, ProfileError, StorageError) as exc:
+        print(json.dumps({"schema_version": 1, "error": str(exc)}))
+        return 1
+    print(json.dumps(data))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m workmods",
@@ -332,6 +355,14 @@ def build_parser() -> argparse.ArgumentParser:
     profile_parser = subparsers.add_parser("profile", help="manage mod profiles (enabled sets and settings presets)")
     profile_sub = profile_parser.add_subparsers(dest="profile_action", required=True)
     profile_parser.add_argument("--file", default=None, help="profile store JSON path")
+
+    status = subparsers.add_parser("status", help="refresh local Launcher metadata")
+    apply = profile_sub.add_parser("apply", help="activate a profile for one game")
+    apply.add_argument("name")
+    for action in (status, apply):
+        action.add_argument("--game", required=True)
+        action.add_argument("--json", action="store_true", help="JSON is the default output")
+        action.set_defaults(func=_bridge)
 
     profile_create = profile_sub.add_parser("create", help="create a profile")
     profile_create.add_argument("name", help="profile name")

@@ -24,7 +24,19 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationVersion(APP_VERSION)
     app.setStyleSheet(APP_STYLESHEET)
 
-    window = MainWindow(WorkmodsConfig.load())
+    from workmods.game_lock import valid_id
+    config = WorkmodsConfig.load()
+    args = app.arguments()[1:]
+    game = args[1] if len(args) == 2 and args[0] == "--game" else None
+    if valid_id(game):
+        config.ensure_game(game)
+        config.active_game_id = game
+        config.save()
+    window = MainWindow(config)
+    if valid_id(game):
+        for tab in (window.tab_installed, window.tab_catalog):
+            tab.game_filter.setCurrentIndex(max(0, tab.game_filter.findData(game)))
+        window.tabs.setCurrentWidget(window.tab_installed)
     window.show()
     return app.exec()
 
